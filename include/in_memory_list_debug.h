@@ -5,13 +5,13 @@
 
 #ifdef __cplusplus
 extern "C" {
-#endif
+#endif /* __cplusplus */
 
-int  IMListWriteDot(IMList* list, const char* file_name);
-void DotVizualizeList(IMList* list, const char* file_name);
+bool IMListVerify(const IMList* list);
+int  IMListWriteDot(const IMList* list, const char* file_name);
 
 #ifdef __cplusplus
 }
-#endif
+#endif /* __cplusplus */
 
 #endif /* IN_MEMORY_LIST_DEBUG_H */

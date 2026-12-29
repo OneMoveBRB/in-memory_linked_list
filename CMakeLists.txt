@@ -8,7 +8,6 @@ option(IMLIST_ENABLE_SANITIZERS "Enable AddressSanitizer and UndefinedBehaviorSa
 
 add_library(in_memory_list
     src/in_memory_list.c
-    src/in_memory_list_private.c
     src/in_memory_list_debug.c
 )
 

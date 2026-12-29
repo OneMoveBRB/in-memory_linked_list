@@ -1,56 +1,77 @@
 #ifndef IN_MEMORY_LIST_H
 #define IN_MEMORY_LIST_H
 
+#include <stdbool.h>
 #include <stddef.h>
 #include <stdint.h>
 
 #ifdef __cplusplus
 extern "C" {
-#endif
-
-#define IMLIST_NPOS SIZE_MAX
+#endif /* __cplusplus */
 
 typedef struct IMList IMList;
+typedef size_t IMListIter;
+
+typedef void (*IMListCallback)(void* value, void* context);
 
 typedef enum IMListErr {
-    LIST_OK,
-    LIST_OVERFLOW,
-    LIST_UNDERFLOW,
-    LIST_CALLOC_FAILED,
-    LIST_REALLOC_FAILED,
-    LIST_WRONG_CAPACITY,
-    LIST_INVALID_NODE,
-    LIST_INVALID_ARGUMENT
+    IMLIST_OK,
+    IMLIST_SIZE_OVERFLOW,
+    IMLIST_UNDERFLOW,
+    IMLIST_ALLOC_FAILED,
+    IMLIST_INVALID_CAPACITY,
+    IMLIST_INVALID_ITERATOR,
+    IMLIST_INVALID_ARGUMENT
 } IMListErr;
 
-IMList*   IMListCtr(size_t capacity, const size_t element_size);
-IMList*   IMListDtr(IMList* list);
-IMListErr IMListReallocUp(IMList* list);
-IMListErr IMListReallocDown(IMList* list);
+IMList* IMListCreate(size_t capacity, size_t element_size);
+void    IMListDestroy(IMList* list);
+void    IMListClear(IMList* list);
 
-IMListErr IMListLinearization(IMList* list, size_t new_capacity);
-IMListErr IMListGroupNodes(IMList* list);
+size_t IMListSize(const IMList* list);
+size_t IMListCapacity(const IMList* list);
 
-size_t    IMListFront(IMList* list);
-size_t    IMListNext(IMList* list, size_t idx);
-size_t    IMListEnd(IMList* list);
-size_t    IMListGetSize(IMList* list);
-size_t    IMListGetCapacity(IMList* list);
-void*     IMListGetValue(IMList* list, size_t idx);
-void      IMLForEach(IMList* list, void (*callback)(void* value));
+static inline bool IMListEmpty(const IMList* list) {
+    return IMListSize(list) == 0;
+}
 
-IMListErr IMListInMemoryInsert(IMList* list, size_t idx, void* value);
-IMListErr IMListLogicInsert(IMList* list, size_t idx, void* value);
-IMListErr IMListLogicPushBack(IMList* list, void* value);
-IMListErr IMListLogicPushFront(IMList* list, void* value);
+IMListErr IMListReserve(IMList* list, size_t capacity);
+IMListErr IMListShrinkToFit(IMList* list);
 
-IMListErr IMListInMemoryErase(IMList* list, size_t idx);
-IMListErr IMListLogicErase(IMList* list, size_t idx);
-IMListErr IMListLogicPopBack(IMList* list);
-IMListErr IMListLogicPopFront(IMList* list);
+IMListIter IMListBegin(const IMList* list);
+static inline IMListIter IMListEnd(const IMList* list) {
+    (void)list;
+    return 0;
+}
+IMListIter IMListBack(const IMList* list);
+IMListIter IMListNext(const IMList* list, IMListIter iter);
+IMListIter IMListPrev(const IMList* list, IMListIter iter);
+bool       IMListIterValid(const IMList* list, IMListIter iter);
+
+void*       IMListValue(IMList* list, IMListIter iter);
+const void* IMListConstValue(const IMList* list, IMListIter iter);
+IMListIter  IMListAt(const IMList* list, size_t position);
+
+IMListErr IMListInsertBefore(IMList* list, IMListIter position,
+                             const void* value, IMListIter* inserted);
+IMListErr IMListInsertAfter(IMList* list, IMListIter position,
+                            const void* value, IMListIter* inserted);
+IMListErr IMListErase(IMList* list, IMListIter iter, IMListIter* next);
+static inline IMListErr IMListPushBack(IMList* list, const void* value) {
+    return IMListInsertBefore(list, 0, value, NULL);
+}
+static inline IMListErr IMListPushFront(IMList* list, const void* value) {
+    return IMListInsertBefore(list, IMListBegin(list), value, NULL);
+}
+IMListErr IMListPopBack(IMList* list);
+IMListErr IMListPopFront(IMList* list);
+IMListErr IMListCompact(IMList* list);
+IMListErr IMListLinearize(IMList* list);
+
+void IMListForEach(IMList* list, IMListCallback callback, void* context);
 
 #ifdef __cplusplus
 }
-#endif
+#endif /* __cplusplus */
 
 #endif /* IN_MEMORY_LIST_H */
