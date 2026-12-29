@@ -13,7 +13,11 @@ add_library(in_memory_list
 
 target_include_directories(in_memory_list PUBLIC include)
 target_compile_features(in_memory_list PUBLIC c_std_11)
-set_target_properties(in_memory_list PROPERTIES C_STANDARD 11 C_STANDARD_REQUIRED ON C_EXTENSIONS OFF)
+set_target_properties(in_memory_list PROPERTIES 
+    C_STANDARD 11 
+    C_STANDARD_REQUIRED ON 
+    C_EXTENSIONS OFF
+)
 
 function(imlist_configure target)
     if(MSVC)
@@ -30,15 +34,26 @@ function(imlist_configure target)
             message(FATAL_ERROR "IMLIST_ENABLE_SANITIZERS requires GCC or Clang")
         endif()
 
-        target_compile_options(${target} PRIVATE -fsanitize=address,undefined -fno-omit-frame-pointer)
+        target_compile_options(${target} PRIVATE 
+            -fsanitize=address,undefined 
+            -fno-omit-frame-pointer
+        )
         target_link_options(${target} PUBLIC -fsanitize=address,undefined)
     endif()
 endfunction()
 
 imlist_configure(in_memory_list)
 
-if(IMLIST_BUILD_EXAMPLE)
+if(IMLIST_BUILD_EXAMPLE AND EXISTS "${CMAKE_CURRENT_SOURCE_DIR}/examples/main.c")
     add_executable(imlist_example examples/main.c)
     target_link_libraries(imlist_example PRIVATE in_memory_list)
     imlist_configure(imlist_example)
+endif()
+
+if(CMAKE_SOURCE_DIR STREQUAL PROJECT_SOURCE_DIR)
+    include(CTest)
+    if(BUILD_TESTING)
+        enable_language(CXX)
+        add_subdirectory(tests)
+    endif()
 endif()
