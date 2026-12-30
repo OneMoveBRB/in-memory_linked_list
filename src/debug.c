@@ -1,8 +1,8 @@
-#include "in_memory_list_debug.h"
+#include <imlist/debug.h>
 
 #include <stdio.h>
 
-#include "in_memory_list_internal.h"
+#include "internal.h"
 
 bool IMListVerify(const IMList* list) {
     if (list == NULL || list->nodes == NULL || list->element_size == 0 ||

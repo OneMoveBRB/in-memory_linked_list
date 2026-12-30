@@ -1,8 +1,8 @@
 #include <stdio.h>
 #include <stdlib.h>
 
-#include "in_memory_list.h"
-#include "in_memory_list_debug.h"
+#include <imlist/imlist.h>
+#include <imlist/debug.h>
 
 static void ShowList(IMList* list) {
     for (size_t idx = IMListBegin(list); idx != IMListEnd(list); idx = IMListNext(list, idx)) {

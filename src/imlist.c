@@ -1,7 +1,7 @@
 #include <stdlib.h>
 #include <string.h>
 
-#include "in_memory_list_internal.h"
+#include "internal.h"
 
 static const size_t kInitCapacity = 8;
 static const unsigned int kExpMul = 2;

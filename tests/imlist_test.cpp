@@ -9,8 +9,8 @@
 
 #include <gtest/gtest.h>
 
-#include "in_memory_list.h"
-#include "in_memory_list_debug.h"
+#include <imlist/imlist.h>
+#include <imlist/debug.h>
 
 namespace {
 

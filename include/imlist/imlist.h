@@ -1,5 +1,5 @@
-#ifndef IN_MEMORY_LIST_H
-#define IN_MEMORY_LIST_H
+#ifndef IMLIST_H
+#define IMLIST_H
 
 #include <stdbool.h>
 #include <stddef.h>
@@ -75,4 +75,4 @@ void IMListForEach(IMList* list, IMListCallback callback, void* context);
 }
 #endif /* __cplusplus */
 
-#endif /* IN_MEMORY_LIST_H */
+#endif /* IMLIST_H */

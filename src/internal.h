@@ -1,9 +1,9 @@
-#ifndef IN_MEMORY_LIST_INTERNAL_H
-#define IN_MEMORY_LIST_INTERNAL_H
+#ifndef IMLIST_INTERNAL_H
+#define IMLIST_INTERNAL_H
 
 #include <assert.h>
 
-#include "in_memory_list.h"
+#include <imlist/imlist.h>
 
 #define IMLIST_NIL SIZE_MAX
 
@@ -56,4 +56,4 @@ static inline size_t RealPrev(const IMList* list, size_t node) {
     return list->nodes[node].prev;
 }
 
-#endif /* IN_MEMORY_LIST_INTERNAL_H */
+#endif /* IMLIST_INTERNAL_H */
