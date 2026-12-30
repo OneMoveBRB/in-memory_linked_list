@@ -15,13 +15,13 @@ typedef size_t IMListIter;
 typedef void (*IMListCallback)(void* value, void* context);
 
 typedef enum IMListErr {
-    IMLIST_OK,
-    IMLIST_SIZE_OVERFLOW,
-    IMLIST_UNDERFLOW,
-    IMLIST_ALLOC_FAILED,
-    IMLIST_INVALID_CAPACITY,
-    IMLIST_INVALID_ITERATOR,
-    IMLIST_INVALID_ARGUMENT
+    IMLIST_OK               = 0,
+    IMLIST_SIZE_OVERFLOW    = 1,
+    IMLIST_UNDERFLOW        = 2,
+    IMLIST_ALLOC_FAILED     = 3,
+    IMLIST_INVALID_CAPACITY = 4,
+    IMLIST_INVALID_ITERATOR = 5,
+    IMLIST_INVALID_ARGUMENT = 6
 } IMListErr;
 
 IMList* IMListCreate(size_t capacity, size_t element_size);
