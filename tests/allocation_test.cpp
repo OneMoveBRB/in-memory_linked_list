@@ -30,19 +30,19 @@ extern "C" void* __wrap_realloc(void* ptr, size_t size) {
 
 namespace {
 
-using ListPtr = std::unique_ptr<IMList, decltype(&IMListDestroy)>;
+using ListPtr = std::unique_ptr<IMList, decltype(&IMListDtor)>;
 
 TEST(Allocation, CreationHandlesAllAllocationFailures) {
     for (size_t call = 1; call <= 3; ++call) {
         fail_malloc_at = call;
-        ListPtr list(IMListCreate(8, sizeof(int)), IMListDestroy);
+        ListPtr list(IMListCtor(8, sizeof(int)), IMListDtor);
         fail_malloc_at = 0;
         EXPECT_EQ(list, nullptr);
     }
 }
 
 TEST(Allocation, FailedCopyAndGrowthLeaveListUsable) {
-    ListPtr list(IMListCreate(1, sizeof(int)), IMListDestroy);
+    ListPtr list(IMListCtor(1, sizeof(int)), IMListDtor);
     int value = 42;
 
     ASSERT_EQ(IMListPushBack(list.get(), &value), IMLIST_OK);
@@ -71,7 +71,7 @@ TEST(Allocation, FailedCopyAndGrowthLeaveListUsable) {
 }
 
 TEST(Allocation, FailedRebuildPreservesOrderAndCapacity) {
-    ListPtr list(IMListCreate(8, sizeof(int)), IMListDestroy);
+    ListPtr list(IMListCtor(8, sizeof(int)), IMListDtor);
     for (int i = 0; i < 3; ++i) {
         ASSERT_EQ(IMListPushFront(list.get(), &i), IMLIST_OK);
     }

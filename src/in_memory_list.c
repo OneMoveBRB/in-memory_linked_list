@@ -21,7 +21,7 @@ static void InitFreeNodes(IMList* list, size_t first, size_t next) {
     list->free_head = first <= list->capacity ? first : next;
 }
 
-IMList* IMListCreate(size_t capacity, size_t element_size) {
+IMList* IMListCtor(size_t capacity, size_t element_size) {
     if (element_size == 0 || capacity > MaxCapacity(element_size)) {
         return NULL;
     }
@@ -59,7 +59,7 @@ IMList* IMListCreate(size_t capacity, size_t element_size) {
     return list;
 }
 
-void IMListDestroy(IMList* list) {
+void IMListDtor(IMList* list) {
     if (list != NULL) {
         free(list->values);
         free(list->nodes);

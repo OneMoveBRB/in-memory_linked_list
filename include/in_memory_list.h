@@ -24,9 +24,10 @@ typedef enum IMListErr {
     IMLIST_INVALID_ARGUMENT = 6
 } IMListErr;
 
-IMList* IMListCreate(size_t capacity, size_t element_size);
-void    IMListDestroy(IMList* list);
-void    IMListClear(IMList* list);
+IMList* IMListCtor(size_t capacity, size_t element_size);
+void    IMListDtor(IMList* list);
+
+void IMListClear(IMList* list);
 
 size_t IMListSize(const IMList* list);
 size_t IMListCapacity(const IMList* list);

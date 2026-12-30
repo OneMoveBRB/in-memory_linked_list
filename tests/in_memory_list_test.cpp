@@ -14,10 +14,10 @@
 
 namespace {
 
-using ListPtr = std::unique_ptr<IMList, decltype(&IMListDestroy)>;
+using ListPtr = std::unique_ptr<IMList, decltype(&IMListDtor)>;
 
 static ListPtr MakeList(size_t capacity) {
-    return ListPtr(IMListCreate(capacity, sizeof(int)), IMListDestroy);
+    return ListPtr(IMListCtor(capacity, sizeof(int)), IMListDtor);
 }
 
 static void CheckList(IMList* list, const std::vector<int>& expected) {
@@ -55,10 +55,10 @@ static void CheckList(IMList* list, const std::vector<int>& expected) {
 }
 
 TEST(Lifetime, InvalidSizesAndNullList) {
-    EXPECT_EQ(IMListCreate(1, 0), nullptr);
-    EXPECT_EQ(IMListCreate(SIZE_MAX, sizeof(int)), nullptr);
-    EXPECT_EQ(IMListCreate(2, SIZE_MAX), nullptr);
-    IMListDestroy(nullptr);
+    EXPECT_EQ(IMListCtor(1, 0), nullptr);
+    EXPECT_EQ(IMListCtor(SIZE_MAX, sizeof(int)), nullptr);
+    EXPECT_EQ(IMListCtor(2, SIZE_MAX), nullptr);
+    IMListDtor(nullptr);
     IMListClear(nullptr);
     EXPECT_FALSE(IMListVerify(nullptr));
     EXPECT_TRUE(IMListEmpty(nullptr));
@@ -128,7 +128,7 @@ TEST(Values, CopiesEntireStructAndAcceptsSourceInsideList) {
         int second;
     };
 
-    ListPtr list(IMListCreate(1, sizeof(Pair)), IMListDestroy);
+    ListPtr list(IMListCtor(1, sizeof(Pair)), IMListDtor);
     Pair source = {11, 22};
     ASSERT_EQ(IMListPushBack(list.get(), &source), IMLIST_OK);
     source.second = 0;
