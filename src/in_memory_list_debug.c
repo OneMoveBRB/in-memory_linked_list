@@ -6,22 +6,23 @@
 
 bool IMListVerify(const IMList* list) {
     if (list == NULL || list->nodes == NULL || list->element_size == 0 ||
-        list->capacity > SIZE_MAX / sizeof(IMListNode) - 1 ||
+        list->capacity > MaxCapacity(list->element_size) ||
+        (list->capacity == 0) != (list->values == NULL) ||
         list->size > list->capacity) {
         return false;
     }
 
     const IMListNode* nodes = list->nodes;
-    if (nodes[0].value != NULL || nodes[0].next > list->capacity ||
-        nodes[0].prev > list->capacity) {
+    if (nodes[kDummyElemIdx].next > list->capacity ||
+        nodes[kDummyElemIdx].prev > list->capacity) {
         return false;
     }
 
     size_t used = 0;
-    size_t previous = 0;
-    for (size_t node = nodes[0].next; node != 0; node = nodes[node].next) {
+    size_t previous = kDummyElemIdx;
+    for (size_t node = nodes[kDummyElemIdx].next; node != kDummyElemIdx; node = nodes[node].next) {
         if (node > list->capacity || used == list->size ||
-            nodes[node].prev != previous || nodes[node].value == NULL ||
+            nodes[node].prev != previous ||
             nodes[node].next > list->capacity) {
             return false;
         }
@@ -34,15 +35,15 @@ bool IMListVerify(const IMList* list) {
         previous = node;
     }
 
-    if (used != list->size || nodes[0].prev != previous) {
+    if (used != list->size || nodes[kDummyElemIdx].prev != previous) {
         return false;
     }
 
     size_t free_count = 0;
     for (size_t node = list->free_head; node != IMLIST_NIL; node = nodes[node].next) {
-        if (node == 0 || node > list->capacity ||
+        if (node == kDummyElemIdx || node > list->capacity ||
             free_count == list->capacity - used ||
-            nodes[node].prev != IMLIST_NIL || nodes[node].value != NULL) {
+            nodes[node].prev != IMLIST_NIL) {
             return false;
         }
 
@@ -81,19 +82,19 @@ int IMListWriteDot(const IMList* list, const char* file_name) {
 
     for (size_t node = 0; node <= list->capacity; ++node) {
         const IMListNode* current = &list->nodes[node];
-        if (node == 0) {
+        if (node == kDummyElemIdx) {
             fputs("  node0 [label=\"END / dummy\", fillcolor=gold];\n", stream);
         } else if (current->prev == IMLIST_NIL) {
             fprintf(stream, "  node%zu [label=\"%zu | free\", fillcolor=pink];\n", node, node);
         } else {
             fprintf(stream, "  node%zu [label=\"%zu | value: %p\", fillcolor=lightblue];\n",
-                    node, node, current->value);
+                    node, node, (void*)RealValue(list, node));
         }
 
         fprintf(stream, "  node%zu -> ", node);
         ShowTarget(stream, list, current->next);
 
-        if (current->prev == IMLIST_NIL && node != 0) {
+        if (current->prev == IMLIST_NIL && node != kDummyElemIdx) {
             fputs(" [color=purple];\n", stream);
         } else {
             fprintf(stream, " [label=\"next\", color=seagreen];\n  node%zu -> ", node);
