@@ -32,8 +32,8 @@ namespace {
 
 using ListPtr = std::unique_ptr<IMList, decltype(&IMListDestroy)>;
 
-TEST(Allocation, CreationHandlesBothAllocationFailures) {
-    for (size_t call = 1; call <= 2; ++call) {
+TEST(Allocation, CreationHandlesAllAllocationFailures) {
+    for (size_t call = 1; call <= 3; ++call) {
         fail_malloc_at = call;
         ListPtr list(IMListCreate(8, sizeof(int)), IMListDestroy);
         fail_malloc_at = 0;
@@ -45,17 +45,22 @@ TEST(Allocation, FailedCopyAndGrowthLeaveListUsable) {
     ListPtr list(IMListCreate(1, sizeof(int)), IMListDestroy);
     int value = 42;
 
-    fail_malloc_at = 1;
-    IMListErr result = IMListPushBack(list.get(), &value);
-    fail_malloc_at = 0;
-    EXPECT_EQ(result, IMLIST_ALLOC_FAILED);
-    EXPECT_TRUE(IMListEmpty(list.get()));
-    EXPECT_TRUE(IMListVerify(list.get()));
-
     ASSERT_EQ(IMListPushBack(list.get(), &value), IMLIST_OK);
     const void* first = IMListConstValue(list.get(), IMListBegin(list.get()));
+
+    for (size_t call = 1; call <= 2; ++call) {
+        fail_malloc_at = call;
+        IMListErr result = IMListPushFront(list.get(), first);
+        fail_malloc_at = 0;
+        EXPECT_EQ(result, IMLIST_ALLOC_FAILED);
+        EXPECT_EQ(IMListSize(list.get()), 1u);
+        EXPECT_EQ(IMListCapacity(list.get()), 1u);
+        EXPECT_EQ(IMListConstValue(list.get(), IMListBegin(list.get())), first);
+        EXPECT_TRUE(IMListVerify(list.get()));
+    }
+
     fail_realloc = true;
-    result = IMListPushFront(list.get(), &value);
+    IMListErr result = IMListPushFront(list.get(), first);
     fail_realloc = false;
     EXPECT_EQ(result, IMLIST_ALLOC_FAILED);
     EXPECT_EQ(IMListSize(list.get()), 1u);
@@ -72,18 +77,20 @@ TEST(Allocation, FailedRebuildPreservesOrderAndCapacity) {
     }
 
     for (auto rebuild : {IMListLinearize, IMListShrinkToFit}) {
-        fail_malloc_at = 1;
-        IMListErr result = rebuild(list.get());
-        fail_malloc_at = 0;
-        EXPECT_EQ(result, IMLIST_ALLOC_FAILED);
-        EXPECT_EQ(IMListCapacity(list.get()), 8u);
-        EXPECT_EQ(IMListSize(list.get()), 3u);
-        ASSERT_TRUE(IMListVerify(list.get()));
-        for (int i = 0; i < 3; ++i) {
-            IMListIter iter = IMListAt(list.get(), static_cast<size_t>(i));
-            const void* value = IMListConstValue(list.get(), iter);
-            ASSERT_NE(value, nullptr);
-            EXPECT_EQ(*static_cast<const int*>(value), 2 - i);
+        for (size_t call = 1; call <= 2; ++call) {
+            fail_malloc_at = call;
+            IMListErr result = rebuild(list.get());
+            fail_malloc_at = 0;
+            EXPECT_EQ(result, IMLIST_ALLOC_FAILED);
+            EXPECT_EQ(IMListCapacity(list.get()), 8u);
+            EXPECT_EQ(IMListSize(list.get()), 3u);
+            ASSERT_TRUE(IMListVerify(list.get()));
+            for (int i = 0; i < 3; ++i) {
+                IMListIter iter = IMListAt(list.get(), static_cast<size_t>(i));
+                const void* value = IMListConstValue(list.get(), iter);
+                ASSERT_NE(value, nullptr);
+                EXPECT_EQ(*static_cast<const int*>(value), 2 - i);
+            }
         }
     }
 
