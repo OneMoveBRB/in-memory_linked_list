@@ -1,254 +1,435 @@
-#include "../include/in_memory_list.h"
-
-#include <stdio.h>
 #include <stdlib.h>
-#include <assert.h>
+#include <string.h>
 
-#define FREE(ptr)               \
-    do {                        \
-        free(ptr);              \
-        ptr = NULL;             \
-    } while (0);
+#include "in_memory_list_internal.h"
 
-typedef struct Node {
-    void*  value;
-    size_t next;
-    size_t prev;
-} Node;
+static const size_t kInitCapacity = 8;
+static const unsigned int kExpMul = 2;
 
-typedef struct InMemoryList {
-    Node*  nodes;
-    size_t size;
-    size_t capacity;
-    size_t element_size;
-    size_t free_head;
-} InMemoryList;
+static const size_t kIMListEnd = kDummyElemIdx;
 
-const unsigned int kInitCapacity = 8;
-const unsigned int kDummyElemIdx = 0;
-const unsigned int kNIL          = 0xBAD;
-const unsigned int kExpMul       = 2;
-const unsigned int kShrMul       = 4;
+static size_t MaxCapacity(void) {
+    return SIZE_MAX / sizeof(IMListNode) - 1;
+}
 
-static InMemoryListErr RealInsertAfter(InMemoryList* list, size_t idx, void* value);
-static InMemoryListErr RealDeleteAt(InMemoryList* list, size_t idx);
-static size_t          RealBegin(InMemoryList* list);
-static size_t          RealEnd(InMemoryList* list);
-static size_t          RealNext(InMemoryList* list, size_t node);
+static void InitFreeNodes(IMList* list, size_t first, size_t next) {
+    assert(first > 0 && first <= list->capacity + 1);
 
-InMemoryList* InMemoryListCtr(size_t capacity, const size_t element_size) {
-    InMemoryList* list = (InMemoryList*)calloc(1, sizeof(InMemoryList));
+    for (size_t node = first; node <= list->capacity; ++node) {
+        list->nodes[node] = (IMListNode){
+            .value = NULL,
+            .next = node == list->capacity ? next : node + 1,
+            .prev = IMLIST_NIL
+        };
+    }
+
+    list->free_head = first <= list->capacity ? first : next;
+}
+
+IMList* IMListCreate(size_t capacity, size_t element_size) {
+    if (element_size == 0 || capacity > MaxCapacity()) {
+        return NULL;
+    }
+
+    IMList* list = malloc(sizeof(*list));
     if (list == NULL) {
         return NULL;
     }
 
-    capacity = (capacity == 0) ? kInitCapacity : capacity;
-
-    list->size = 1;
-    list->capacity = capacity;
-    list->element_size = element_size;
-    list->nodes = (Node*)calloc(capacity, sizeof(Node));
-    if (list->nodes == NULL) {
-        FREE(list);
+    IMListNode* nodes = malloc((capacity + 1) * sizeof(*nodes));
+    if (nodes == NULL) {
+        free(list);
         return NULL;
     }
 
-    list->nodes[kDummyElemIdx].next = kDummyElemIdx;
-    list->nodes[kDummyElemIdx].prev = kDummyElemIdx;
+    *list = (IMList){
+        .nodes = nodes, 
+        .capacity = capacity,
+        .element_size = element_size, 
+        .is_linearized = true
+    };
 
-    list->free_head = 1;
-    for (size_t i = 1; i < capacity - 1; i++) {
-        list->nodes[i].next = i + 1;
-        list->nodes[i].prev = kNIL;
-    }
+    nodes[kDummyElemIdx] = (IMListNode){0};
+
+    InitFreeNodes(list, 1, IMLIST_NIL);
 
     return list;
 }
 
-InMemoryListErr InMemoryListReallocUp(InMemoryList* list) {
-    assert( list != NULL );
-
-    size_t new_capacity = list->capacity * kExpMul;
-    Node* new_nodes = (Node*)realloc(list->nodes, new_capacity * sizeof(Node));
-    if (new_nodes == NULL) {
-        return LIST_REALLOC_FAILED;
+static void FreeValues(IMList* list) {
+    for (size_t node = RealBegin(list); node != kIMListEnd; 
+                node = RealNext(list, node)) {
+        free(list->nodes[node].value);
     }
-
-    list->capacity = new_capacity;
-    list->nodes = new_nodes;
-
-    for (size_t i = list->size; i < new_capacity - 1; i++) {
-        list->nodes[i].value = NULL;
-        list->nodes[i].next  = i + 1;
-        list->nodes[i].prev  = kNIL;
-    }
-
-    list->nodes[new_capacity - 1].value = NULL;
-    list->nodes[new_capacity - 1].next  = list->free_head;
-    list->nodes[new_capacity - 1].prev  = kNIL;
-
-    list->free_head = list->size;
-
-    return LIST_OK;
 }
 
-InMemoryListErr InMemoryListReallocDown(InMemoryList* list) {
-    assert( list != NULL );
-
-    //TODO - Linearization
-
-    size_t new_capacity = list->capacity / kExpMul;
-    Node* new_nodes = (Node*)realloc(list->nodes, new_capacity * sizeof(Node));
-    if (new_nodes == NULL) {
-        return LIST_REALLOC_FAILED;
+void IMListDestroy(IMList* list) {
+    if (list != NULL) {
+        FreeValues(list);
+        free(list->nodes);
+        free(list);
     }
-
-    list->capacity = new_capacity;
-    list->nodes = new_nodes;
-
-    for (size_t i = list->size; i < new_capacity - 1; i++) {
-        list->nodes[i].value = NULL;
-        list->nodes[i].next  = i + 1;
-        list->nodes[i].prev  = kNIL;
-    }
-
-    list->nodes[new_capacity - 1].value = NULL;
-    list->nodes[new_capacity - 1].next  = list->free_head;
-    list->nodes[new_capacity - 1].prev  = kNIL;
-
-    list->free_head = list->size;
-
-    return LIST_OK;
 }
 
-InMemoryList* InMemoryListDtr(InMemoryList* list) {
+void IMListClear(IMList* list) {
     if (list == NULL) {
-        return NULL;
+        return;
     }
 
-    // FIXME
-
-    FREE(list->nodes);
-    FREE(list);
-
-    return NULL;
+    FreeValues(list);
+    list->size = 0;
+    list->is_linearized = true;
+    list->nodes[kDummyElemIdx] = (IMListNode){0};
+    InitFreeNodes(list, 1, IMLIST_NIL);
 }
 
-static InMemoryListErr RealInsertAfter(InMemoryList* list, size_t idx, void* value) {
-    assert( list != NULL );
+size_t IMListSize(const IMList* list) {
+    return list == NULL ? 0 : list->size;
+}
 
+size_t IMListCapacity(const IMList* list) {
+    return list == NULL ? 0 : list->capacity;
+}
+
+IMListErr IMListReserve(IMList* list, size_t capacity) {
+    if (list == NULL) {
+        return IMLIST_INVALID_ARGUMENT;
+    }
+
+    if (capacity <= list->capacity) {
+        return IMLIST_OK;
+    }
+
+    if (capacity > MaxCapacity()) {
+        return IMLIST_SIZE_OVERFLOW;
+    }
+
+    IMListNode* nodes = realloc(list->nodes, (capacity + 1) * sizeof(*nodes));
+    if (nodes == NULL) {
+        return IMLIST_ALLOC_FAILED;
+    }
+
+    size_t first = list->capacity + 1;
+
+    list->nodes = nodes;
+    list->capacity = capacity;
+
+    InitFreeNodes(list, first, list->free_head);
+
+    return IMLIST_OK;
+}
+
+static IMListErr Grow(IMList* list) {
+    size_t capacity = list->capacity;
+    size_t maximum  = MaxCapacity();
+
+    if (capacity == maximum) {
+        return IMLIST_SIZE_OVERFLOW;
+    }
+
+    size_t target = capacity == 0 ? kInitCapacity :
+                    capacity > maximum / kExpMul ? maximum : capacity * kExpMul;
+    if (target > maximum) {
+        target = maximum;
+    }
+
+    return IMListReserve(list, target);
+}
+
+IMListIter IMListBegin(const IMList* list) {
+    return list == NULL ? kIMListEnd : RealBegin(list);
+}
+
+IMListIter IMListBack(const IMList* list) {
+    return list == NULL ? kIMListEnd : RealBack(list);
+}
+
+bool IMListIterValid(const IMList* list, IMListIter iter) {
+    return list != NULL && iter != kIMListEnd && iter <= list->capacity &&
+           list->nodes[iter].prev != IMLIST_NIL;
+}
+
+IMListIter IMListNext(const IMList* list, IMListIter iter) {
+    return IMListIterValid(list, iter) ? RealNext(list, iter) : kIMListEnd;
+}
+
+IMListIter IMListPrev(const IMList* list, IMListIter iter) {
+    if (iter == kIMListEnd) {
+        return IMListBack(list);
+    }
+
+    return IMListIterValid(list, iter) ? RealPrev(list, iter) : kIMListEnd;
+}
+
+void* IMListValue(IMList* list, IMListIter iter) {
+    return IMListIterValid(list, iter) ? list->nodes[iter].value : NULL;
+}
+
+const void* IMListConstValue(const IMList* list, IMListIter iter) {
+    return IMListIterValid(list, iter) ? list->nodes[iter].value : NULL;
+}
+
+IMListIter IMListAt(const IMList* list, size_t position) {
+    if (list == NULL || position >= list->size) {
+        return kIMListEnd;
+    }
+
+    if (list->is_linearized) {
+        return position + 1;
+    }
+
+    if (position <= (list->size - 1) / 2) {
+        size_t node = RealBegin(list);
+        for (size_t index = 0; index < position; ++index) {
+            node = RealNext(list, node);
+        }
+
+        return node;
+    }
+
+    size_t node = RealBack(list);
+    for (size_t index = list->size - 1; index > position; --index) {
+        node = RealPrev(list, node);
+    }
+
+    return node;
+}
+
+static IMListErr InsertAfter(IMList* list, size_t previous,
+                             const void* value, IMListIter* inserted) {
+    void* copy = malloc(list->element_size);
+    if (copy == NULL) {
+        return IMLIST_ALLOC_FAILED;
+    }
+
+    memcpy(copy, value, list->element_size);
     if (list->size == list->capacity) {
-        if (ListReallocUp(list) == LIST_REALLOC_FAILED) {
-            return LIST_OVERFLOW;
+        IMListErr error = Grow(list);
+        if (error != IMLIST_OK) {
+            free(copy);
+            return error;
         }
     }
 
-    size_t prev_position = idx;
-    Node*  prev_node     = &list->nodes[prev_position];
+    size_t node = list->free_head;
+    size_t next = RealNext(list, previous);
 
-    size_t next_position = prev_node->next;
-    Node*  next_node     = &list->nodes[next_position];
+    assert(node != IMLIST_NIL && node <= list->capacity);
 
-    size_t free_position = list->free_head;
-    Node*  free_node     = &list->nodes[free_position];
-
-    list->free_head = free_node->next;
-
-    free_node->value = calloc(1, list->element_size);
-    memcpy(free_node->value, value, list->element_size);
-
-    prev_node->next = free_position;
-    free_node->prev = prev_position;
-
-    next_node->prev = free_position;
-    free_node->next = next_position;
+    list->free_head = list->nodes[node].next;
+    list->nodes[node] = (IMListNode){
+        .value = copy, 
+        .next = next, 
+        .prev = previous
+    };
+    list->nodes[previous].next = node;
+    list->nodes[next].prev = node;
+    list->is_linearized = list->size == 0 ? node == 1 :
+                          list->is_linearized && next == kDummyElemIdx 
+                                              && node == list->size + 1;
 
     ++list->size;
 
-    return LIST_OK;
+    if (inserted != NULL) {
+        *inserted = node;
+    }
+
+    return IMLIST_OK;
 }
 
-static InMemoryListErr RealDeleteAt(InMemoryList* list, size_t idx) {
-    assert( list != NULL );
-
-    if (list->size == 0) {
-        return LIST_UNDERFLOW;
+IMListErr IMListInsertBefore(IMList* list, IMListIter position,
+                             const void* value, IMListIter* inserted) {
+    if (list == NULL || value == NULL) {
+        return IMLIST_INVALID_ARGUMENT;
     }
 
-    if (list->size <= list->capacity / kShrMul) {
-
+    if (position != kIMListEnd && !IMListIterValid(list, position)) {
+        return IMLIST_INVALID_ITERATOR;
     }
 
-    size_t del_position = idx;
-    Node*  del_node     = &list->nodes[del_position];
-    
-    size_t prev_position = del_node->prev;
-    Node*  prev_node     = &list->nodes[prev_position];
-    
-    size_t next_position = del_node->next;
-    Node*  next_node     = &list->nodes[next_position];
+    return InsertAfter(list, RealPrev(list, position), value, inserted);
+}
 
-    FREE(del_node->value);
-    del_node->prev = kNIL;
+IMListErr IMListInsertAfter(IMList* list, IMListIter position,
+                            const void* value, IMListIter* inserted) {
+    if (list == NULL || value == NULL) {
+        return IMLIST_INVALID_ARGUMENT;
+    }
 
-    del_node->next = list->free_head;
-    list->free_head = del_position;
-    
-    prev_node->next = next_position;
-    next_node->prev = prev_position;
+    if (!IMListIterValid(list, position)) {
+        return IMLIST_INVALID_ITERATOR;
+    }
+
+    return InsertAfter(list, position, value, inserted);
+}
+
+IMListErr IMListErase(IMList* list, IMListIter iter, IMListIter* next) {
+    if (list == NULL) {
+        return IMLIST_INVALID_ARGUMENT;
+    }
+
+    if (!IMListIterValid(list, iter)) {
+        return IMLIST_INVALID_ITERATOR;
+    }
+
+    IMListNode* node = &list->nodes[iter];
+    size_t successor = node->next;
+    size_t previous  = node->prev;
+
+    list->nodes[previous].next = successor;
+    list->nodes[successor].prev = previous;
+
+    free(node->value);
+
+    *node = (IMListNode){
+        .next = list->free_head, 
+        .prev = IMLIST_NIL
+    };
+
+    list->free_head = iter;
 
     --list->size;
 
-    // ListReallocDown(list, NONE_CAPACITY); // FIXME - 2:4
+    list->is_linearized = list->size == 0 ||
+        (list->is_linearized && successor == kDummyElemIdx);
 
-    return LIST_OK;
+    if (next != NULL) {
+        *next = successor;
+    }
+
+    return IMLIST_OK;
 }
 
-InMemoryListErr InMemoryListLinearization(InMemoryList* list, size_t new_capacity) {
-    assert( list != NULL );
-
-    if (new_capacity < list->size) {
-        return LIST_WRONG_CAPACITY;
+IMListErr IMListPopBack(IMList* list) {
+    if (list == NULL) {
+        return IMLIST_INVALID_ARGUMENT;
     }
 
-    Node* new_nodes = (Node*)calloc(new_capacity, sizeof(Node));
-    if (new_nodes == NULL) {
-        return LIST_CALLOC_FAILED;
+    return list->size == 0 ? IMLIST_UNDERFLOW : IMListErase(list, RealBack(list), NULL);
+}
+
+IMListErr IMListPopFront(IMList* list) {
+    if (list == NULL) {
+        return IMLIST_INVALID_ARGUMENT;
     }
 
-    new_nodes[kDummyElemIdx].next = (list->size > 1) ? 1 : kDummyElemIdx;
-    new_nodes[kDummyElemIdx].prev =  list->size - 1;
+    return list->size == 0 ? IMLIST_UNDERFLOW : IMListErase(list, RealBegin(list), NULL);
+}
 
-    for (size_t node = RealBegin(list), new_node = 1; node != kDummyElemIdx; 
-                                        node = RealNext(list, node), new_node++) {
-        new_nodes[new_node].value = list->nodes[node].value;
-        new_nodes[new_node].next  = new_node + 1;
-        new_nodes[new_node].prev  = new_node - 1;
+static IMListErr Rebuild(IMList* list, size_t capacity) {
+    if (capacity < list->size) {
+        return IMLIST_INVALID_CAPACITY;
     }
 
-    new_nodes[list->size - 1].next = kDummyElemIdx;
+    if (capacity > MaxCapacity()) {
+        return IMLIST_SIZE_OVERFLOW;
+    }
+
+    IMListNode* nodes = malloc((capacity + 1) * sizeof(*nodes));
+    if (nodes == NULL) {
+        return IMLIST_ALLOC_FAILED;
+    }
+
+    nodes[0] = (IMListNode){
+        .next = list->size == 0 ? 0 : 1, 
+        .prev = list->size
+    };
+
+    size_t target = 1;
+    for (size_t node = RealBegin(list); node != kIMListEnd; node = RealNext(list, node)) {
+        nodes[target] = (IMListNode){
+            .value = list->nodes[node].value,
+            .next = target == list->size ? 0 : target + 1, 
+            .prev = target - 1
+        };
+
+        ++target;
+    }
 
     free(list->nodes);
-    list->capacity = new_capacity;
-    list->nodes = new_nodes;
 
-    return LIST_OK;
+    list->nodes = nodes;
+    list->capacity = capacity;
+    list->is_linearized = true;
+
+    InitFreeNodes(list, list->size + 1, IMLIST_NIL);
+
+    return IMLIST_OK;
 }
 
-static size_t RealBegin(InMemoryList* list) {
-    assert( list != NULL );
+IMListErr IMListShrinkToFit(IMList* list) {
+    if (list == NULL) {
+        return IMLIST_INVALID_ARGUMENT;
+    }
 
-    return list->nodes[kDummyElemIdx].next;
+    return list->capacity == list->size ? IMLIST_OK : Rebuild(list, list->size);
 }
 
-static size_t RealEnd(InMemoryList* list) {
-    assert( list != NULL );
+IMListErr IMListLinearize(IMList* list) {
+    if (list == NULL) {
+        return IMLIST_INVALID_ARGUMENT;
+    }
 
-    return list->nodes[kDummyElemIdx].prev;
+    return list->is_linearized ? IMLIST_OK : Rebuild(list, list->capacity);
 }
 
-static size_t RealNext(InMemoryList* list, size_t node) {
-    assert( list != NULL );
+static void MoveNode(IMList* list, size_t source, size_t destination) {
+    IMListNode* nodes = list->nodes;
+    nodes[destination] = nodes[source];
+    nodes[nodes[destination].prev].next = destination;
+    nodes[nodes[destination].next].prev = destination;
+    nodes[source] = (IMListNode){
+        .next = IMLIST_NIL, 
+        .prev = IMLIST_NIL
+    };
+}
 
-    return list->nodes[node].next;
+IMListErr IMListCompact(IMList* list) {
+    if (list == NULL) {
+        return IMLIST_INVALID_ARGUMENT;
+    }
+
+    if (list->is_linearized) {
+        return IMLIST_OK;
+    }
+
+    size_t right = list->capacity;
+    for (size_t left = 1; left <= list->size; ++left) {
+        if (list->nodes[left].prev != IMLIST_NIL) {
+            continue;
+        }
+
+        while (right > list->size && list->nodes[right].prev == IMLIST_NIL) {
+            --right;
+        }
+
+        assert(right > list->size);
+
+        MoveNode(list, right, left);
+        --right;
+    }
+
+    InitFreeNodes(list, list->size + 1, IMLIST_NIL);
+
+    list->is_linearized = true;
+
+    size_t expected = 1;
+    for (size_t node = RealBegin(list); node != kIMListEnd; node = RealNext(list, node)) {
+        if (node != expected++) {
+            list->is_linearized = false;
+            break;
+        }
+    }
+
+    return IMLIST_OK;
+}
+
+void IMListForEach(IMList* list, IMListCallback callback, void* context) {
+    if (list == NULL || callback == NULL) {
+        return;
+    }
+
+    for (size_t node = RealBegin(list); node != kIMListEnd; node = RealNext(list, node)) {
+        callback(list->nodes[node].value, context);
+    }
 }
