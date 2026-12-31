@@ -58,3 +58,32 @@ cleanup:
 
     return status;
 }
+
+#if 0
+int main(int argc, char* argv[]){
+    IMList* list = IMListCtor(0, sizeof(char));
+    if (list == NULL) {
+        return EXIT_FAILURE;
+    }
+
+    char temp = 'A';
+    IMListPushBack(list, &temp);
+
+    temp = 'D';
+    IMListPushBack(list, &temp);
+
+    temp = 'C';
+    IMListPushBack(list, &temp);
+    
+    temp = 'B';
+    IMListPushBack(list, &temp);
+    
+    IMListErase(list, 2, NULL);
+
+    IMListWriteDot(list, "memory_layout.dot");
+
+    IMListDtor(list);
+
+    return EXIT_SUCCESS;
+}
+#endif

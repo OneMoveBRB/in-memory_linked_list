@@ -1,7 +1,7 @@
 # :chains: In-Memory Linked List
 
-An array-backed, doubly linked list written in C11. Unlike a traditional linked
-list, IMList stores its nodes and element values in two contiguous arrays and
+An array-backed, doubly linked list. Unlike a traditional linked list, 
+IMList stores its nodes and element values in two contiguous arrays and
 uses integer indices instead of pointers to connect nodes.
 
 The library provides a generic interface for fixed-size elements, bidirectional
@@ -18,7 +18,36 @@ visualization.
 - Explicit compaction, linearization, and shrinking.
 - Constant-time logical-position lookup when the list is linearized.
 - Opaque public type, structural invariant verification, and DOT export.
-- GoogleTest-based unit, model, and allocation-failure tests.
+
+## :file_folder: Project structure
+
+```text
+.
+├── CMakeLists.txt
+├── README.md
+├── docs/
+│   └── README.en_EN.md
+├── example/
+│   └── main.c
+├── img/
+│   └── memory_layout.svg
+├── include/
+│   └── imlist/
+│       ├── imlist.h
+│       └── debug.h
+├── src/
+│   ├── imlist.c
+│   ├── internal.h
+│   └── debug.c
+└── tests/
+    ├── CMakeLists.txt
+    ├── imlist_test.cpp
+    └── allocation_test.cpp
+```
+
+The public headers expose the API without exposing the internal node or list
+structures. Core algorithms are implemented in a single C translation unit;
+the debugging module is separate.
 
 ## :rocket: Getting started
 
@@ -68,8 +97,8 @@ int main(void) {
     }
 
     for (IMListIter iter = IMListBegin(list);
-         iter != IMListEnd(list);
-         iter = IMListNext(list, iter)) {
+                    iter != IMListEnd(list);
+                    iter = IMListNext(list, iter)) {
         const int* value = IMListConstValue(list, iter);
         printf("%d ", *value);
     }
@@ -89,60 +118,6 @@ Output:
 The list copies the bytes of each inserted value into its own buffer.
 The local variable passed to `IMListPushBack` can therefore be modified or
 go out of scope after insertion.
-
-## :brain: Memory layout
-
-Each node contains only two indices, `next` and `prev`. Values are stored
-separately, without a pointer in each node or an allocation for each value.
-
-```text
-Physical index:   0       1       2       3       4
-               +-------+-------+-------+-------+-------+
-nodes          | dummy |   A   | free  |   C   |   B   |
-               +-------+-------+-------+-------+-------+
-                           |       |       |       |
-                           v       v       v       v
-                       +-------+-------+-------+-------+
-values                 |   A   |unused |   C   |   B   |
-                       +-------+-------+-------+-------+
-Logical order:  dummy -> A -> B -> C -> dummy
-Free list:      free_head -> 2 -> NIL
-```
-
-Index zero is a circular sentinel and represents `IMListEnd(list)`.
-The sentinel does not have a value slot.
-
-For a node at physical index `i > 0`, its value begins at
-`values + (i - 1) * element_size`. Free slots are linked in a separate free
-list and reused on insertion. Size and capacity exclude the sentinel.
-
-When full, the list grows geometrically. Erasing an element does not
-automatically shrink the buffers or move other elements.
-
-The physical index of an element is not necessarily its logical position.
-
-### Compaction and linearization
-
-Both operations preserve the logical order of elements, but organize their
-physical layout differently:
-
-```text
-Original:     [dummy][ B ][free][ C ][free][ A ]
-Logical:       A -> B -> C
-
-Compact:      [dummy][ B ][ A ][ C ][free][free]
-Logical:       A -> B -> C
-
-Linearize:    [dummy][ A ][ B ][ C ][free][free]
-Logical:       A -> B -> C
-```
-
-- `IMListCompact` moves occupied slots into the beginning of the arrays
-  without allocating new buffers. Their physical order is not guaranteed.
-- `IMListLinearize` arranges occupied slots in logical order, allowing
-  `IMListAt` to locate a logical position directly.
-- `IMListShrinkToFit` reduces capacity to size; when shrinking is needed,
-  the buffers are rebuilt in logical order.
 
 ## :books: Public API
 
@@ -187,36 +162,65 @@ It is not a zero-based logical position.
 | Compact / Linearize / ShrinkToFit | May be invalidated | May be invalidated |
 | Clear / Dtor | All invalidated | All invalidated |
 
-Keep iterators rather than value pointers across operations that grow the
-buffer, and reacquire value pointers afterwards.
-
 Iterators are raw indices: `IMListIterValid` checks current slot occupancy,
 not the identity of an element. It cannot detect cross-list use or stale
 iterators whose slots have been reused.
 
-## :file_folder: Project structure
+## :brain: Memory layout
+
+Each node contains only two indices, `next` and `prev`. Values are stored
+separately, without a pointer in each node or an allocation for each value.
 
 ```text
-.
-├── CMakeLists.txt
-├── README.md
-├── include/
-│   └── imlist/
-│       ├── imlist.h
-│       └── debug.h
-├── src/
-│   ├── imlist.c
-│   ├── internal.h
-│   └── debug.c
-└── tests/
-    ├── CMakeLists.txt
-    ├── imlist_test.cpp
-    └── allocation_test.cpp
+Physical index:   0       1       2       3       4
+               +-------+-------+-------+-------+-------+
+nodes          | dummy |   A   | free  |   C   |   B   |
+               +-------+-------+-------+-------+-------+
+                           |       |       |       |
+                           v       v       v       v
+                       +-------+-------+-------+-------+
+values                 |   A   |unused |   C   |   B   |
+                       +-------+-------+-------+-------+
+Logical order:  dummy -> A -> B -> C -> dummy
+Free list:      free_head -> 2 -> NIL
 ```
 
-The public headers expose the API without exposing the internal node or list
-structures. Core algorithms are implemented in a single C translation unit;
-the debugging module is separate.
+![memory_layout](../img/memory_layout.svg)
+
+Index zero is a circular sentinel and represents `IMListEnd(list)`.
+The sentinel does not have a value slot.
+
+For a node at physical index `i > 0`, its value begins at
+`values + (i - 1) * element_size`. Free slots are linked in a separate free
+list and reused on insertion. Size and capacity exclude the sentinel.
+
+When full, the list grows geometrically. Erasing an element does not
+automatically shrink the buffers or move other elements.
+
+The physical index of an element is not necessarily its logical position.
+
+### Compaction and linearization
+
+Both operations preserve the logical order of elements, but organize their
+physical layout differently:
+
+```text
+Original:     [dummy][ B ][free][ C ][free][ A ]
+Logical:       A -> B -> C
+
+Compact:      [dummy][ B ][ A ][ C ][free][free]
+Logical:       A -> B -> C
+
+Linearize:    [dummy][ A ][ B ][ C ][free][free]
+Logical:       A -> B -> C
+```
+
+- `IMListCompact` moves occupied slots into the beginning of the arrays
+  without allocating new buffers. Their physical order is not guaranteed.
+- `IMListLinearize` arranges occupied slots in logical order, allowing
+  `IMListAt` to locate a logical position directly.
+- `IMListShrinkToFit` reduces capacity to size; when shrinking is needed,
+  the buffers are rebuilt in logical order.
 
 ## :mag: Debugging and visualization
 
