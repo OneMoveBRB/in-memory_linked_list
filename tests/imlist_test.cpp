@@ -5,6 +5,7 @@
 #include <memory>
 #include <random>
 #include <sstream>
+#include <string>
 #include <vector>
 
 #include <gtest/gtest.h>
@@ -416,14 +417,29 @@ TEST(Debug, DotExportAndInvalidArguments) {
 
     const char* path = "imlist_test.dot";
     ASSERT_EQ(IMListWriteDot(list.get(), path), 0);
+
     std::ifstream stream(path);
+    ASSERT_TRUE(stream.is_open());
+
     std::ostringstream contents;
     contents << stream.rdbuf();
     stream.close();
     EXPECT_EQ(std::remove(path), 0);
-    EXPECT_NE(contents.str().find("digraph List"), std::string::npos);
-    EXPECT_NE(contents.str().find("size=1, capacity=2"), std::string::npos);
-    EXPECT_NE(contents.str().find("free_head -> node2"), std::string::npos);
+
+    const std::string dot = contents.str();
+
+    EXPECT_NE(dot.find("digraph List"), std::string::npos);
+    EXPECT_NE(dot.find("Ridx: 0 | Lidx: NIL"), std::string::npos);
+    EXPECT_NE(dot.find("Ridx: 1 | Lidx: 0"), std::string::npos);
+    EXPECT_NE(dot.find("Ridx: 2 | Lidx: NIL"), std::string::npos);
+
+    EXPECT_NE(dot.find("head -> node1"), std::string::npos);
+    EXPECT_NE(dot.find("tail -> node1:f0"), std::string::npos);
+    EXPECT_NE(dot.find("free -> node2"), std::string::npos);
+    EXPECT_NE(dot.find("node0:f3 -> node1:f2 [color=green, dir=both"),
+              std::string::npos);
+    EXPECT_NE(dot.find("node2:f2 -> nodeNIL"), std::string::npos);
+
     CheckList(list.get(), {7});
 }
 
