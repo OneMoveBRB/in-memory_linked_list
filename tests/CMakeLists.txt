@@ -15,9 +15,9 @@ if(NOT GTest_FOUND)
     FetchContent_MakeAvailable(googletest)
 endif()
 
-add_executable(imlist_tests in_memory_list_test.cpp)
+add_executable(imlist_tests imlist_test.cpp)
 target_compile_features(imlist_tests PRIVATE cxx_std_17)
-target_link_libraries(imlist_tests PRIVATE in_memory_list GTest::gtest_main)
+target_link_libraries(imlist_tests PRIVATE imlist::imlist GTest::gtest_main)
 imlist_configure(imlist_tests)
 
 if(CMAKE_SYSTEM_NAME STREQUAL "Linux" AND NOT BUILD_SHARED_LIBS

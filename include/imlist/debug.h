@@ -1,7 +1,7 @@
-#ifndef IN_MEMORY_LIST_DEBUG_H
-#define IN_MEMORY_LIST_DEBUG_H
+#ifndef IMLIST_DEBUG_H
+#define IMLIST_DEBUG_H
 
-#include "in_memory_list.h"
+#include <imlist/imlist.h>
 
 #ifdef __cplusplus
 extern "C" {
@@ -14,4 +14,4 @@ int  IMListWriteDot(const IMList* list, const char* file_name);
 }
 #endif /* __cplusplus */
 
-#endif /* IN_MEMORY_LIST_DEBUG_H */
+#endif /* IMLIST_DEBUG_H */
